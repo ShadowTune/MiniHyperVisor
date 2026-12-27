@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MiniHypervisor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <p id="banner" class="banner" hidden>Demo: the server is real, the virtual machines are simulated and shared by all visitors.</p>
+  <header>
+    <h1>MiniHypervisor</h1>
+    <span id="status" class="pill" role="status">Not connected</span>
+  </header>
+
+  <form id="login" class="panel narrow">
+    <label>API key <input id="key" type="password" autocomplete="off" required></label>
+    <button class="primary">Connect</button>
+  </form>
+
+  <main id="dashboard" hidden>
+    <section class="cards">
+      <article class="panel"><span>Virtual machines</span><strong id="total">–</strong><small id="running"></small></article>
+      <article class="panel"><span>vCPUs allocated to running VMs</span><strong id="cpus">–</strong><small id="hostCpus"></small></article>
+      <article class="panel"><span>Memory allocated to running VMs</span><strong id="memory">–</strong><small id="hostMemory"></small></article>
+    </section>
+
+    <p id="message" role="alert"></p>
+
+    <section class="panel table">
+      <table>
+        <thead><tr><th>Name</th><th>State</th><th>vCPUs</th><th>Memory</th><th>CPU use (last 2 minutes)</th><th>Actions</th></tr></thead>
+        <tbody id="machines"></tbody>
+      </table>
+      <p id="empty" hidden>No virtual machines yet. Create one below.</p>
+    </section>
+
+    <form id="create" class="panel">
+      <h2>New virtual machine</h2>
+      <label>Name <input name="name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"></label>
+      <label>vCPUs <input name="vcpus" type="number" value="1" min="1" max="64" required></label>
+      <label>Memory (MiB) <input name="memoryMiB" type="number" value="1024" min="128" required></label>
+      <label>Disk (GiB) <input name="diskGiB" type="number" value="10" min="1" max="2048" required></label>
+      <label>ISO file (optional) <input name="iso" placeholder="installer.iso"></label>
+      <button class="primary">Create</button>
+    </form>
+  </main>
+
+  <script src="lib/signalr.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

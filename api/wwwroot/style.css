@@ -1,0 +1,41 @@
+:root { --bg:#f4f6f9; --panel:#fff; --text:#17202e; --muted:#5d6879; --line:#dfe4ec;
+        --accent:#1f5fbf; --good:#18794e; --bad:#b42318; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0f141c; --panel:#18202b; --text:#e8edf5; --muted:#9aa6b8; --line:#2a3544;
+          --accent:#6ea8fe; --good:#4cc38a; --bad:#ff8b80; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+       font: 14px/1.5 system-ui, sans-serif; }
+header, main, #login { max-width: 1100px; margin: 0 auto 16px; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 15px; margin: 0; flex-basis: 100%; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.narrow { max-width: 420px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.cards span, .cards small { display: block; color: var(--muted); }
+.cards strong { font-size: 30px; }
+.table { overflow-x: auto; margin-bottom: 16px; }
+table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.pill { border: 1px solid var(--line); border-radius: 99px; padding: 2px 12px; color: var(--muted); }
+.pill.good { color: var(--good); border-color: currentColor; }
+.pill.bad { color: var(--bad); border-color: currentColor; }
+svg { width: 180px; height: 32px; vertical-align: middle; border-bottom: 1px solid var(--line); }
+polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.value { display: inline-block; min-width: 52px; margin-left: 8px; }
+#create { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+label { display: flex; flex-direction: column; color: var(--muted); font-size: 12px; gap: 4px; }
+input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+        background: var(--bg); color: var(--text); }
+button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px;
+         background: var(--panel); color: var(--text); cursor: pointer; margin-right: 4px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+button.danger { color: var(--bad); }
+button:disabled { opacity: .35; cursor: default; }
+#login button { margin-top: 12px; }
+#message { color: var(--bad); }
+.banner { max-width: 1100px; margin: 0 auto 16px; color: var(--muted); }

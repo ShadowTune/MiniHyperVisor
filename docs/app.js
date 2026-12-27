@@ -1,0 +1,159 @@
+'use strict';
+
+const $ = id => document.getElementById(id);
+const history = new Map();   // VM name -> recent CPU percentages
+const POINTS = 60;           // 60 readings x 2 seconds = 2 minutes
+let apiKey = '';
+let connection = null;
+
+function setStatus(text, kind = '') {
+  $('status').textContent = text;
+  $('status').className = 'pill ' + kind;
+}
+
+async function call(method, path, body) {
+  $('message').textContent = '';
+  const response = await fetch('/api/machines' + path, {
+    method,
+    headers: { 'X-Api-Key': apiKey, ...(body && { 'Content-Type': 'application/json' }) },
+    body: body && JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    throw new Error(problem.detail || `Request failed (${response.status})`);
+  }
+  return response;
+}
+
+async function act(method, path, question) {
+  if (question && !confirm(question)) return;
+  try { await call(method, path); }
+  catch (error) { $('message').textContent = error.message; }
+}
+
+// Builds elements with textContent, so names are never interpreted as HTML.
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function chart(values) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 180 32');
+  svg.setAttribute('aria-hidden', 'true');
+  const line = document.createElementNS(ns, 'polyline');
+  const step = 180 / (POINTS - 1);
+  const start = POINTS - values.length;   // newest reading stays at the right edge
+  line.setAttribute('points',
+    values.map((v, i) => `${(start + i) * step},${31 - v * 0.3}`).join(' '));
+  svg.append(line);
+  return svg;
+}
+
+function row(vm) {
+  const tr = element('tr');
+  const values = history.get(vm.name) || [];
+  values.push(vm.cpuPercent);
+  if (values.length > POINTS) values.shift();
+  history.set(vm.name, values);
+
+  const usage = element('td');
+  const value = element('span', `${vm.cpuPercent}%`);
+  value.className = 'value';
+  usage.append(chart(values), value);
+
+  const off = vm.state === 'shut off';
+  const id = encodeURIComponent(vm.name);
+  const actions = element('td');
+  const button = (label, enabled, method, path, question, style = '') => {
+    const b = element('button', label);
+    b.disabled = !enabled;
+    b.className = style;
+    b.onclick = () => act(method, path, question);
+    actions.append(b);
+  };
+  button('Start', off, 'POST', `/${id}/start`);
+  button('Shut down', !off, 'POST', `/${id}/stop`);
+  button('Restart', !off, 'POST', `/${id}/restart`);
+  button('Force off', !off, 'POST', `/${id}/stop?force=true`,
+         `Cut the power to ${vm.name}? Unsaved data in the VM may be lost.`, 'danger');
+  button('Delete', off, 'DELETE', `/${id}`,
+         `Delete ${vm.name}? Its disk file is kept.`, 'danger');
+
+  tr.append(element('td', vm.name), element('td', vm.state), element('td', vm.vcpus),
+            element('td', `${vm.memoryMiB} MiB`), usage, actions);
+  return tr;
+}
+
+function render({ host, machines }) {
+  const active = machines.filter(vm => vm.state !== 'shut off');
+  const sum = key => active.reduce((total, vm) => total + vm[key], 0);
+  $('total').textContent = machines.length;
+  $('running').textContent = `${active.length} not shut off`;
+  $('cpus').textContent = sum('vcpus');
+  $('hostCpus').textContent = `host has ${host.cpus} CPUs`;
+  $('memory').textContent = `${sum('memoryMiB')} MiB`;
+  $('hostMemory').textContent = `host has ${host.memoryMiB} MiB`;
+  $('machines').replaceChildren(...machines.map(row));
+  $('empty').hidden = machines.length > 0;
+  for (const name of history.keys())
+    if (!machines.some(vm => vm.name === name)) history.delete(name);
+  setStatus('Live', 'good');
+}
+
+async function connect() {
+  apiKey = $('key').value.trim();
+  // The demo goes straight to WebSockets, so one connection stays on one server instance.
+  const options = window.MH_DEMO
+    ? { skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets }
+    : { accessTokenFactory: () => apiKey };
+  connection = new signalR.HubConnectionBuilder()
+    .withUrl('/hubs/machines', options)
+    .withAutomaticReconnect()
+    .build();
+  connection.on('snapshot', render);
+  connection.on('unavailable', () => setStatus('Hypervisor unavailable', 'bad'));
+  connection.onreconnecting(() => setStatus('Reconnecting', 'bad'));
+  connection.onreconnected(() => setStatus('Live', 'good'));
+  connection.onclose(() => setStatus('Disconnected. Reload the page.', 'bad'));
+  try {
+    await connection.start();
+    $('login').hidden = true;
+    $('dashboard').hidden = false;
+    $('key').value = '';
+    setStatus('Waiting for data');
+  } catch {
+    setStatus(window.MH_DEMO ? 'Could not connect. Reload the page.'
+                             : 'Could not connect. Check the key.', 'bad');
+  }
+}
+
+$('login').onsubmit = event => {
+  event.preventDefault();
+  connect();
+};
+
+if (window.MH_DEMO) {
+  $('login').hidden = true;
+  $('banner').hidden = false;
+  connect();
+}
+
+$('create').onsubmit = async event => {
+  event.preventDefault();
+  const fields = Object.fromEntries(new FormData(event.target));
+  try {
+    await call('POST', '', {
+      name: fields.name,
+      vcpus: Number(fields.vcpus),
+      memoryMiB: Number(fields.memoryMiB),
+      diskGiB: Number(fields.diskGiB),
+      iso: fields.iso || null,
+    });
+    event.target.reset();
+  } catch (error) {
+    $('message').textContent = error.message;
+  }
+};
