@@ -63,6 +63,7 @@
   };
 
   window.signalR = {
+    HttpTransportType: {},
     HubConnectionBuilder: class {
       withUrl() { return this; }
       withAutomaticReconnect() { return this; }
@@ -85,10 +86,5 @@
     },
   };
 
-  // No key is needed, so connect as soon as the page has loaded.
-  window.addEventListener('load', () => {
-    document.getElementById('login').hidden = true;
-    document.getElementById('login').requestSubmit();
-    document.getElementById('key').required = false;
-  });
+  window.MH_DEMO = true;   // no sign-in here
 })();

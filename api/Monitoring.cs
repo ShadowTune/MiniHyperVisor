@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 // Counts open dashboards, so the hypervisor is only polled when someone is watching.
@@ -17,6 +18,7 @@ public class MachineHub(Viewers viewers, IAgent agent) : Hub
     // Each open console is a process, so their number is limited.
     private static readonly SemaphoreSlim Consoles = new(10);
 
+    [Authorize(Roles = "admin")]
     public async IAsyncEnumerable<string> ConsoleOutput(
         string name, [EnumeratorCancellation] CancellationToken stopping)
     {

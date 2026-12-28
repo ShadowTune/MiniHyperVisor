@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const history = new Map();   // VM name -> recent CPU percentages
 const POINTS = 60;           // 60 readings x 2 seconds = 2 minutes
-let apiKey = '';
+let isAdmin = true;
 let connection = null;
 
 function setStatus(text, kind = '') {
@@ -15,7 +15,7 @@ async function call(method, path, body) {
   $('message').textContent = '';
   const response = await fetch('/api/machines' + path, {
     method,
-    headers: { 'X-Api-Key': apiKey, ...(body && { 'Content-Type': 'application/json' }) },
+    headers: { 'X-Requested-With': 'dashboard', ...(body && { 'Content-Type': 'application/json' }) },
     body: body && JSON.stringify(body),
   });
   if (!response.ok) {
@@ -70,12 +70,13 @@ function row(vm) {
   const button = (label, enabled, method, path, question, style = '') => {
     const b = element('button', label);
     b.disabled = !enabled;
-    b.className = style;
+    b.className = 'admin ' + style;
     b.onclick = () => act(method, path, question);
     actions.append(b);
   };
   const view = element('button', 'Console');
   view.disabled = off;
+  view.className = 'admin';
   view.onclick = () => openConsole(vm.name);
   actions.append(view);
   button('Start', off, 'POST', `/${id}/start`);
@@ -109,11 +110,10 @@ function render({ host, machines }) {
 }
 
 async function connect() {
-  apiKey = $('key').value.trim();
   // The demo goes straight to WebSockets, so one connection stays on one server instance.
   const options = window.MH_DEMO
     ? { skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets }
-    : { accessTokenFactory: () => apiKey };
+    : {};   // the session cookie is sent automatically
   connection = new signalR.HubConnectionBuilder()
     .withUrl('/hubs/machines', options)
     .withAutomaticReconnect()
@@ -127,23 +127,50 @@ async function connect() {
     await connection.start();
     $('login').hidden = true;
     $('dashboard').hidden = false;
-    $('key').value = '';
     setStatus('Waiting for data');
   } catch {
     setStatus(window.MH_DEMO ? 'Could not connect. Reload the page.'
-                             : 'Could not connect. Check the key.', 'bad');
+                             : 'Could not connect. Reload the page.', 'bad');
   }
 }
 
-$('login').onsubmit = event => {
-  event.preventDefault();
+// Hides controls a viewer may not use. The server enforces this as well.
+function signedIn(user) {
+  isAdmin = user.role === 'admin';
+  document.body.classList.toggle('viewer', !isAdmin);
+  $('logout').hidden = false;
   connect();
+}
+
+function post(url, body) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'X-Requested-With': 'dashboard', 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+}
+
+$('login').onsubmit = async event => {
+  event.preventDefault();
+  const response = await post('/api/login', Object.fromEntries(new FormData(event.target)));
+  event.target.elements.password.value = '';
+  if (response.ok) signedIn(await response.json());
+  else setStatus(response.status === 429 ? 'Too many attempts. Wait a minute.'
+                                         : 'Wrong username or password.', 'bad');
+};
+
+$('logout').onclick = async () => {
+  await post('/api/logout');
+  location.reload();
 };
 
 if (window.MH_DEMO) {
   $('login').hidden = true;
   $('banner').hidden = false;
   connect();
+} else {
+  // Reloading the page keeps an existing session.
+  fetch('/api/me').then(async response => { if (response.ok) signedIn(await response.json()); });
 }
 
 let consoleStream = null;

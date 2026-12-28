@@ -44,3 +44,4 @@ button:disabled { opacity: .35; cursor: default; }
 pre { height: 240px; overflow: auto; background: #0b0f15; color: #d6e2f0; padding: 12px;
       border-radius: 6px; white-space: pre-wrap; font-size: 12px; }
 label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
+.viewer .admin, .viewer #create, .viewer #empty { display: none; }

@@ -98,10 +98,22 @@ system, tests/guest/run.sh creates a tiny VM that prints a line every second
 .github/workflows/ci.yml builds and tests the agent, builds the API, runs the API checks in
 demo mode, checks that docs/ is current and builds the Vercel Docker image.
 
+## Accounts
+
+Create accounts from the terminal. The password is typed, not passed as an argument.
+
+    dotnet run --project api --no-launch-profile -- add-user alice admin
+    dotnet run --project api --no-launch-profile -- add-user bob viewer
+
+Admins can do everything. Viewers can watch but cannot change VMs or open consoles.
+Accounts are stored in users.json (hashed passwords, ignored by Git). Scripts can still
+use MH_API_KEY, which has admin rights. api/auth-test.sh checks sign-in and roles.
+Run the dashboard only on localhost or behind HTTPS.
+
 ## Current limits
 
 - Networking uses only libvirt's "default" NAT network. VMs are not reachable from your LAN.
 - CPU charts cover only the time the page has been open.
-- One shared API key; user accounts are not implemented yet.
+- Accounts are kept in a file, not a database. No quotas yet.
 - The screen is reachable over VNC from this machine only (for example with virt-viewer).
 - Without an installed operating system, a VM cannot shut down gracefully; use --force.

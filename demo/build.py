@@ -12,10 +12,9 @@ script = '<script src="lib/signalr.min.js"></script>'
 assert script in page and "<header>" in page
 page = page.replace(script, '<script src="demo.js"></script>')
 page = page.replace('  <script src="config.js"></script>\n', "")
-page = page.replace("<header>", '<p class="banner">Demo with simulated data. '
-                    "No real virtual machines are created. Reload to reset.</p>\n  <header>")
-# The key field is unused here; without "required" the form can submit itself.
-page = page.replace('autocomplete="off" required', 'autocomplete="off"')
+banner = "Demo: the server is real, the virtual machines are simulated and shared by all visitors."
+assert banner in page
+page = page.replace(banner, "Demo with simulated data. No real virtual machines are created. Reload to reset.")
 (target / "index.html").write_text(page)
 
 for name in ("app.js", "style.css"):

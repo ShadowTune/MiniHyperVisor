@@ -7,16 +7,16 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <p id="banner" class="banner" hidden>Demo: the server is real, the virtual machines are simulated and shared by all visitors.</p>
-  <p class="banner">Demo with simulated data. No real virtual machines are created. Reload to reset.</p>
+  <p id="banner" class="banner" hidden>Demo with simulated data. No real virtual machines are created. Reload to reset.</p>
   <header>
     <h1>MiniHypervisor</h1>
-    <span id="status" class="pill" role="status">Not connected</span>
+    <div><span id="status" class="pill" role="status">Not connected</span> <button id="logout" hidden>Sign out</button></div>
   </header>
 
   <form id="login" class="panel narrow">
-    <label>API key <input id="key" type="password" autocomplete="off"></label>
-    <button class="primary">Connect</button>
+    <label>Username <input name="username" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Sign in</button>
   </form>
 
   <main id="dashboard" hidden>

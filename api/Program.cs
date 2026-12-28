@@ -1,15 +1,19 @@
-using System.Security.Cryptography;
-using System.Text;
-
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
 // Demo mode simulates the hypervisor, so it is safe to publish without a key.
 var demo = config.GetValue<bool>("MH_DEMO");
 
+var users = new FileUserStore(
+    config["MH_USERS"] ?? Path.GetFullPath("../users.json", builder.Environment.ContentRootPath));
+if (args is ["add-user", ..]) return Passwords.AddUser(users, args);
+
+// Outside demo mode there must be some way to sign in.
 var apiKey = config["MH_API_KEY"] ?? "";
-if (!demo && apiKey.Length < 16)
-    throw new InvalidOperationException("Set MH_API_KEY to at least 16 characters.");
+if (!demo && apiKey.Length is > 0 and < 16)
+    throw new InvalidOperationException("MH_API_KEY must be at least 16 characters.");
+if (!demo && apiKey.Length == 0 && !users.Any())
+    throw new InvalidOperationException("Create a user with add-user, or set MH_API_KEY.");
 
 IAgent agent = demo
     ? new DemoAgent()
@@ -22,6 +26,7 @@ var isoDirectory = config["MH_ISO_DIR"] ?? "/var/lib/libvirt/images";
 builder.Services.AddSingleton<IAgent>(agent);
 builder.Services.AddSingleton<Viewers>();
 builder.Services.AddSignalR();
+builder.Services.AddMiniHypervisorAuth(users);
 builder.Services.AddHostedService<Monitor>();
 
 var app = builder.Build();
@@ -33,32 +38,16 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// The page itself is public; it contains no data. Everything after this needs the key.
+// The page itself is public; it contains no data.
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/config.js", () =>
     Results.Content($"window.MH_DEMO = {(demo ? "true" : "false")};", "text/javascript"));
 
-var expected = Encoding.UTF8.GetBytes(apiKey);
-app.UseWhen(c => !demo && c.Request.Path != "/config.js", branch => branch.Use(async (context, next) =>
-{
-    var key = context.Request.Headers["X-Api-Key"].ToString();
-    // Browsers cannot set custom headers on WebSockets, so SignalR sends a token instead.
-    if (context.Request.Path.StartsWithSegments("/hubs"))
-    {
-        var bearer = context.Request.Headers.Authorization.ToString();
-        key = bearer.StartsWith("Bearer ") ? bearer[7..] : context.Request.Query["access_token"].ToString();
-    }
-    var given = Encoding.UTF8.GetBytes(key);
-    if (!CryptographicOperations.FixedTimeEquals(given, expected))
-    {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return;
-    }
-    await next();
-}));
+app.UseMiniHypervisorAuth(demo, apiKey);
+app.MapMiniHypervisorAuth(users);
 
-var machines = app.MapGroup("/api/machines");
+var machines = app.MapGroup("/api/machines").RequireAuthorization();
 
 machines.MapGet("/", async () =>
 {
@@ -92,18 +81,19 @@ machines.MapPost("/", async (CreateMachine request) =>
     return result.ExitCode == 0
         ? Results.Created($"/api/machines/{request.Name}", new { request.Name })
         : Failure(result);
-});
+}).RequireAuthorization("admin");
 
-machines.MapPost("/{name}/start", (string name) => Act(name, "start"));
+machines.MapPost("/{name}/start", (string name) => Act(name, "start")).RequireAuthorization("admin");
 machines.MapPost("/{name}/stop", (string name, bool force = false) =>
-    Act(name, "stop", force ? ["--force"] : []));
-machines.MapPost("/{name}/restart", (string name) => Act(name, "restart"));
+    Act(name, "stop", force ? ["--force"] : [])).RequireAuthorization("admin");
+machines.MapPost("/{name}/restart", (string name) => Act(name, "restart")).RequireAuthorization("admin");
 machines.MapDelete("/{name}", (string name, bool deleteDisk = false) =>
-    Act(name, "delete", deleteDisk ? ["--yes", "--delete-disk"] : ["--yes"]));
+    Act(name, "delete", deleteDisk ? ["--yes", "--delete-disk"] : ["--yes"])).RequireAuthorization("admin");
 
-app.MapHub<MachineHub>("/hubs/machines");
+app.MapHub<MachineHub>("/hubs/machines").RequireAuthorization();
 
 app.Run();
+return 0;
 
 async Task<IResult> Act(string name, string command, params string[] options)
 {
