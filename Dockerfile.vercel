@@ -8,6 +8,6 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
 ENV MH_DEMO=true
-ENV ASPNETCORE_HTTP_PORTS=8080
-USER $APP_UID
-ENTRYPOINT ["dotnet", "api.dll"]
+# Listens on PORT if the platform sets it, otherwise on 80, which Vercel uses by default.
+# It runs as root so that it can open port 80. The demo controls nothing real.
+ENTRYPOINT ["sh", "-c", "ASPNETCORE_HTTP_PORTS=${PORT:-80} exec dotnet api.dll"]
