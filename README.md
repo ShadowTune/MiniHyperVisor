@@ -11,7 +11,7 @@ hypervisor; it is not a hypervisor written from scratch.
 - [x] Live dashboard
 - [x] Console output
 - [x] VM networking (NAT) and IP addresses
-- [x] Persistence, users and quotas
+- [ ] Persistence, users and quotas
 - [x] Multi-host scheduler
 
 ## Planned architecture
@@ -48,17 +48,17 @@ Needs the .NET 10 SDK and a built agent. It listens on this machine only.
 
 In a second terminal, with the same MH_API_KEY set:
 
-    curl -H "X-Api-Key: $MH_API_KEY" http://localhost:5090/api/machines
+    curl -H "X-Api-Key: $MH_API_KEY" http://localhost:5090/rest/machines
     ./api/smoke-test.sh      # creates and deletes a VM called "smoke"
 
 | Method | Path | Action |
 |---|---|---|
-| GET | /api/machines | host and VM list |
-| POST | /api/machines | create (name, vcpus, memoryMiB, diskGiB, iso) |
-| POST | /api/machines/{name}/start | start |
-| POST | /api/machines/{name}/stop?force=true | stop |
-| POST | /api/machines/{name}/restart | restart |
-| DELETE | /api/machines/{name}?deleteDisk=true | delete |
+| GET | /rest/machines | host and VM list |
+| POST | /rest/machines | create (name, vcpus, memoryMiB, diskGiB, iso) |
+| POST | /rest/machines/{name}/start | start |
+| POST | /rest/machines/{name}/stop?force=true | stop |
+| POST | /rest/machines/{name}/restart | restart |
+| DELETE | /rest/machines/{name}?deleteDisk=true | delete |
 
 Settings: MH_API_KEY (required), MH_URI, MH_AGENT, MH_ISO_DIR.
 

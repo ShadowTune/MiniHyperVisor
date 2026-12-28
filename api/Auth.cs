@@ -63,10 +63,10 @@ public static class Auth
                 context.User = Principal("visitor", "admin", "Demo");
             else if (apiKey.Length > 0 && CryptographicOperations.FixedTimeEquals(given, expected))
                 context.User = Principal("api-key", "admin", "ApiKey");
-            else if (context.User.Identity?.IsAuthenticated == true || context.Request.Path == "/api/login")
+            else if (context.User.Identity?.IsAuthenticated == true || context.Request.Path == "/rest/login")
             {
                 // Browsers send cookies automatically, so also check the request came from our page.
-                var changes = !HttpMethods.IsGet(context.Request.Method) && context.Request.Path.StartsWithSegments("/api");
+                var changes = !HttpMethods.IsGet(context.Request.Method) && context.Request.Path.StartsWithSegments("/rest");
                 if ((changes && context.Request.Headers["X-Requested-With"] != "dashboard") || ForeignSocket(context))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -77,7 +77,7 @@ public static class Auth
             // Without signing in, people may watch the statistics but nothing else.
             var path = context.Request.Path;
             var watching = path.StartsWithSegments("/hubs") ||
-                (HttpMethods.IsGet(context.Request.Method) && path.StartsWithSegments("/api/machines"));
+                (HttpMethods.IsGet(context.Request.Method) && path.StartsWithSegments("/rest/machines"));
             if (publicView && watching && context.User.Identity?.IsAuthenticated != true)
             {
                 if (ForeignSocket(context))
@@ -95,7 +95,7 @@ public static class Auth
 
     public static void MapMiniHypervisorAuth(this WebApplication app, IUserStore users)
     {
-        app.MapPost("/api/login", async (Login login, HttpContext context) =>
+        app.MapPost("/rest/login", async (Login login, HttpContext context) =>
         {
             var user = users.Find(login.Username ?? "");
             if (!Passwords.Matches(user, login.Password ?? "")) return Results.Unauthorized();
@@ -103,13 +103,13 @@ public static class Auth
             return Results.Ok(new { user.Name, user.Role, user.Quota });
         }).RequireRateLimiting("login");
 
-        app.MapPost("/api/logout", async (HttpContext context) =>
+        app.MapPost("/rest/logout", async (HttpContext context) =>
         {
             await context.SignOutAsync(Cookies);
             return Results.NoContent();
         }).RequireAuthorization();
 
-        app.MapGet("/api/me", (ClaimsPrincipal principal) =>
+        app.MapGet("/rest/me", (ClaimsPrincipal principal) =>
         {
             var name = principal.Identity!.Name!;
             return Results.Ok(new

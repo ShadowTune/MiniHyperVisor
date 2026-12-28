@@ -13,7 +13,7 @@ function setStatus(text, kind = '') {
 
 async function call(method, path, body) {
   $('message').textContent = '';
-  const response = await fetch('/api/machines' + path, {
+  const response = await fetch('/rest/machines' + path, {
     method,
     headers: { 'X-Requested-With': 'dashboard', ...(body && { 'Content-Type': 'application/json' }) },
     body: body && JSON.stringify(body),
@@ -125,7 +125,7 @@ function render({ host, machines, hosts = [] }) {
 
 async function loadHistory() {
   if (document.body.classList.contains('viewer')) return;   // not allowed to read it
-  const response = await fetch('/api/history');
+  const response = await fetch('/rest/history');
   if (!response.ok) return;
   $('history').replaceChildren(...(await response.json()).map(event => {
     const tr = element('tr');
@@ -188,7 +188,7 @@ function post(url, body) {
 
 $('login').onsubmit = async event => {
   event.preventDefault();
-  const response = await post('/api/login', Object.fromEntries(new FormData(event.target)));
+  const response = await post('/rest/login', Object.fromEntries(new FormData(event.target)));
   event.target.elements.password.value = '';
   if (response.ok) signedIn(await response.json());
   else setStatus(response.status === 429 ? 'Too many attempts. Wait a minute.'
@@ -196,7 +196,7 @@ $('login').onsubmit = async event => {
 };
 
 $('logout').onclick = async () => {
-  await post('/api/logout');
+  await post('/rest/logout');
   location.reload();
 };
 
@@ -206,7 +206,7 @@ if (window.MH_DEMO) {
   connect();
 } else {
   // Reloading the page keeps an existing session. Otherwise, watch as a visitor.
-  fetch('/api/me').then(async response => {
+  fetch('/rest/me').then(async response => {
     if (response.ok) signedIn(await response.json());
     else if (window.MH_PUBLIC) watch();
   });

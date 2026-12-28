@@ -73,7 +73,7 @@ app.MapGet("/config.js", () =>
 app.UseMiniHypervisorAuth(demo, apiKey, config.GetValue("MH_PUBLIC_VIEW", true));
 app.MapMiniHypervisorAuth(users);
 
-var machines = app.MapGroup("/api/machines").RequireAuthorization();
+var machines = app.MapGroup("/rest/machines").RequireAuthorization();
 
 machines.MapGet("/", async (ClaimsPrincipal principal) =>
 {
@@ -132,7 +132,7 @@ machines.MapPost("/", async (CreateMachine request, ClaimsPrincipal principal) =
             if (created is null) return Results.Problem("created, but ownership could not be recorded");
             owners.Add(created.Uuid, new Ownership(user, request.DiskGiB));
         }
-        return Results.Created($"/api/machines/{request.Name}", new { request.Name });
+        return Results.Created($"/rest/machines/{request.Name}", new { request.Name });
     }
     finally
     {
@@ -151,7 +151,7 @@ machines.MapDelete("/{name}", (string name, ClaimsPrincipal p, bool deleteDisk =
     Act(p, name, "delete", deleteDisk || p.IsLimited() ? ["--yes", "--delete-disk"] : ["--yes"]))
     .RequireAuthorization("manage");
 
-app.MapGet("/api/history", (ClaimsPrincipal principal) =>
+app.MapGet("/rest/history", (ClaimsPrincipal principal) =>
     history.Recent(principal.IsLimited() ? principal.Identity!.Name : null))
     .RequireAuthorization("manage");  // viewers may not read the activity log
 

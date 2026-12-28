@@ -2,7 +2,7 @@
 # End-to-end check of a running API. Creates and deletes a VM called "smoke".
 set -u
 : "${MH_API_KEY:?set MH_API_KEY first}"
-base=${1:-http://localhost:5090}/api/machines
+base=${1:-http://localhost:5090}/rest/machines
 failed=0
 
 check() {  # expected-status description curl-arguments...

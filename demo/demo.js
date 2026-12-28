@@ -31,10 +31,10 @@
   // Answers the same requests, with the same status codes, as the real API.
   window.fetch = async (url, { method = 'GET', body } = {}) => {
     const { pathname, searchParams } = new URL(url, 'http://demo');
-    if (pathname === '/api/history') return new Response(JSON.stringify(events), { status: 200 });
+    if (pathname === '/rest/history') return new Response(JSON.stringify(events), { status: 200 });
     const record = (action, machine) =>
       events.unshift({ time: new Date().toISOString(), user: 'visitor', action, machine });
-    const [name, action] = pathname.replace('/api/machines', '').split('/').filter(Boolean)
+    const [name, action] = pathname.replace('/rest/machines', '').split('/').filter(Boolean)
       .map(decodeURIComponent);
 
     if (!name) {
