@@ -11,7 +11,7 @@ hypervisor; it is not a hypervisor written from scratch.
 - [x] Live dashboard
 - [x] Console output
 - [x] VM networking (NAT) and IP addresses
-- [ ] Persistence, users and quotas
+- [x] Persistence, users and quotas
 - [x] Multi-host scheduler
 
 ## Planned architecture
