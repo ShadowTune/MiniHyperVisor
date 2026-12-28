@@ -9,17 +9,12 @@ namespace mh {
 namespace {
 
 [[noreturn]] void fail(const std::string& what) {
-<<<<<<< HEAD
     const virError* error = virGetLastError();
     const int code = error ? error->code : VIR_ERR_OK;
     const std::string message = what + ": " + virGetLastErrorMessage();
     if (code == VIR_ERR_NO_DOMAIN) throw NotFound(message);
     if (code == VIR_ERR_OPERATION_INVALID) throw Conflict(message);  // e.g. already running
     throw std::runtime_error(message);
-=======
-    const char* detail = virGetLastErrorMessage();
-    throw std::runtime_error(what + ": " + (detail ? detail : "unknown error"));
->>>>>>> baa021e4086209d0f3bed3870bc718641a551eb0
 }
 
 // We report errors ourselves, so stop libvirt from also printing them.
@@ -38,7 +33,6 @@ const char* stateName(int state) {
     }
 }
 
-<<<<<<< HEAD
 using Domain = std::unique_ptr<virDomain, decltype(&virDomainFree)>;
 using Pool = std::unique_ptr<virStoragePool, decltype(&virStoragePoolFree)>;
 using Volume = std::unique_ptr<virStorageVol, decltype(&virStorageVolFree)>;
@@ -76,6 +70,33 @@ std::string domainType(virConnectPtr connection) {
     return kvm ? "kvm" : "qemu";
 }
 
+// The IPv4 address that libvirt's DHCP server gave the VM, if any.
+std::string ipAddress(virDomainPtr domain) {
+    virDomainInterfacePtr* interfaces = nullptr;
+    const int count = virDomainInterfaceAddresses(
+        domain, &interfaces, VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_LEASE, 0);
+    std::string result;
+    for (int i = 0; i < count; ++i) {
+        for (unsigned a = 0; a < interfaces[i]->naddrs; ++a) {
+            const auto& address = interfaces[i]->addrs[a];
+            if (result.empty() && address.type == VIR_IP_ADDR_TYPE_IPV4) result = address.addr;
+        }
+        virDomainInterfaceFree(interfaces[i]);
+    }
+    std::free(interfaces);
+    return result;
+}
+
+// New VMs need the "default" network, which may be installed but not started.
+void ensureNetwork(virConnectPtr connection) {
+    const std::unique_ptr<virNetwork, decltype(&virNetworkFree)> network(
+        virNetworkLookupByName(connection, "default"), &virNetworkFree);
+    if (!network) fail("the libvirt network 'default' is missing");
+    if (virNetworkIsActive(network.get()) != 1 && virNetworkCreate(network.get()) != 0)
+        fail("could not start the network 'default'");
+    virNetworkSetAutostart(network.get(), 1);
+}
+
 }  // namespace
 
 Hypervisor::Hypervisor(const std::string& uri, bool readOnly)
@@ -83,14 +104,6 @@ Hypervisor::Hypervisor(const std::string& uri, bool readOnly)
     virSetErrorFunc(nullptr, ignoreError);
     connection_.reset(readOnly ? virConnectOpenReadOnly(uri.c_str())
                                : virConnectOpen(uri.c_str()));
-=======
-}  // namespace
-
-Hypervisor::Hypervisor(const std::string& uri)
-    : connection_(nullptr, [](virConnectPtr c) { virConnectClose(c); }) {
-    virSetErrorFunc(nullptr, ignoreError);
-    connection_.reset(virConnectOpenReadOnly(uri.c_str()));
->>>>>>> baa021e4086209d0f3bed3870bc718641a551eb0
     if (!connection_) fail("could not connect to " + uri);
 }
 
@@ -111,11 +124,8 @@ std::vector<VirtualMachine> Hypervisor::machines() const {
         // A VM can disappear between listing and reading it; skip it then.
         if (virDomainGetInfo(domains[i], &info) == 0) {
             result.push_back({virDomainGetName(domains[i]), stateName(info.state),
-<<<<<<< HEAD
-                              info.nrVirtCpu, info.memory / 1024, info.cpuTime});
-=======
-                              info.nrVirtCpu, info.memory / 1024});
->>>>>>> baa021e4086209d0f3bed3870bc718641a551eb0
+                              info.nrVirtCpu, info.memory / 1024, info.cpuTime,
+                              info.state == VIR_DOMAIN_RUNNING ? ipAddress(domains[i]) : ""});
         }
         virDomainFree(domains[i]);
     }
@@ -126,12 +136,13 @@ std::vector<VirtualMachine> Hypervisor::machines() const {
     return result;
 }
 
-<<<<<<< HEAD
 void Hypervisor::create(const VmSpec& spec) {
     validate(spec);
     virConnectPtr connection = connection_.get();
     if (Domain(virDomainLookupByName(connection, spec.name.c_str()), &virDomainFree))
         throw Conflict("a virtual machine named " + spec.name + " already exists");
+
+    if (spec.network) ensureNetwork(connection);  // before creating anything
 
     const Pool pool = defaultPool(connection);
     const std::string volumeName = spec.name + ".qcow2";
@@ -204,6 +215,19 @@ void Hypervisor::remove(const std::string& name, bool removeDisk) {
         fail(name + " was deleted, but its disk was not");
 }
 
-=======
->>>>>>> baa021e4086209d0f3bed3870bc718641a551eb0
+void Hypervisor::console(const std::string& name,
+                         const std::function<void(const char*, std::size_t)>& write) {
+    const Domain domain = findDomain(connection_.get(), name);
+    const std::unique_ptr<virStream, decltype(&virStreamFree)> stream(
+        virStreamNew(connection_.get(), 0), &virStreamFree);
+    if (!stream || virDomainOpenConsole(domain.get(), nullptr, stream.get(), 0) != 0)
+        fail("could not open the console of " + name);
+
+    char buffer[4096];
+    int count = 0;
+    while ((count = virStreamRecv(stream.get(), buffer, sizeof buffer)) > 0)
+        write(buffer, static_cast<std::size_t>(count));
+    virStreamAbort(stream.get());
+}
+
 }  // namespace mh

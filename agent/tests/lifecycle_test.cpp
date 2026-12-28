@@ -29,7 +29,7 @@ int main() {
             if (vm.name == name) return vm.state;
         return "absent";
     };
-    const mh::VmSpec spec{"web", 1, 512, 1, ""};
+    const mh::VmSpec spec{"web", 1, 512, 1, "", true};
 
     hv.create(spec);
     expect(state("web") == "shut off", "new VM is shut off");
@@ -44,11 +44,14 @@ int main() {
     expect(state("web") == "absent", "delete");
     expectError([&] { hv.create(spec); }, "kept disk is not overwritten");
 
-    hv.create({"db", 1, 512, 1, ""});
+    hv.create({"offline", 1, 512, 1, "", false});
+    expect(state("offline") == "shut off", "VM without network");
+
+    hv.create({"db", 1, 512, 1, "", true});
     hv.remove("db", true);
-    hv.create({"db", 1, 512, 1, ""});  // works only if the disk was removed
+    hv.create({"db", 1, 512, 1, "", true});  // works only if the disk was removed
     expectError([&] { hv.start("missing"); }, "unknown VM");
-    expectError([&] { hv.create({"bad name<", 1, 512, 1, ""}); }, "bad name");
-    expectError([&] { hv.create({"big", 0, 512, 1, ""}); }, "zero vCPUs");
+    expectError([&] { hv.create({"bad name<", 1, 512, 1, "", true}); }, "bad name");
+    expectError([&] { hv.create({"big", 0, 512, 1, "", true}); }, "zero vCPUs");
     return failures == 0 ? 0 : 1;
 }

@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -71,7 +70,7 @@ machines.MapGet("/", async () =>
 
 machines.MapPost("/", async (CreateMachine request) =>
 {
-    if (!ValidName(request.Name)) return Invalid("invalid machine name");
+    if (!Names.IsValid(request.Name)) return Invalid("invalid machine name");
 
     List<string> arguments =
     [
@@ -80,11 +79,12 @@ machines.MapPost("/", async (CreateMachine request) =>
         "--memory", request.MemoryMiB.ToString(),
         "--disk", request.DiskGiB.ToString(),
     ];
+    if (!request.Network) arguments.Add("--no-network");
     if (request.Iso is not null)
     {
         // Only a plain file name is accepted, never a path.
         var iso = Path.Combine(isoDirectory, request.Iso);
-        if (!ValidName(request.Iso) || !File.Exists(iso)) return Invalid("unknown ISO file");
+        if (!Names.IsValid(request.Iso) || !File.Exists(iso)) return Invalid("unknown ISO file");
         arguments.AddRange(["--iso", iso]);
     }
 
@@ -107,14 +107,10 @@ app.Run();
 
 async Task<IResult> Act(string name, string command, params string[] options)
 {
-    if (!ValidName(name)) return Invalid("invalid machine name");
+    if (!Names.IsValid(name)) return Invalid("invalid machine name");
     var result = await agent.RunAsync([command, name, .. options]);
     return result.ExitCode == 0 ? Results.NoContent() : Failure(result);
 }
-
-// Starting with a letter or digit also stops a name being read as an option.
-static bool ValidName(string? name) =>
-    name is not null && Regex.IsMatch(name, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,62}\z");
 
 static IResult Invalid(string message) =>
     Results.Problem(message, statusCode: StatusCodes.Status400BadRequest);
@@ -130,4 +126,4 @@ IResult Failure(AgentResult result)
 }
 
 record CreateMachine(string? Name, int Vcpus = 1, int MemoryMiB = 1024,
-                     int DiskGiB = 10, string? Iso = null);
+                     int DiskGiB = 10, string? Iso = null, bool Network = true);

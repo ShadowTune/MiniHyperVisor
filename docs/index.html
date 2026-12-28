@@ -30,10 +30,15 @@
 
     <section class="panel table">
       <table>
-        <thead><tr><th>Name</th><th>State</th><th>vCPUs</th><th>Memory</th><th>CPU use (last 2 minutes)</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Name</th><th>State</th><th>vCPUs</th><th>Memory</th><th>IP address</th><th>CPU use (last 2 minutes)</th><th>Actions</th></tr></thead>
         <tbody id="machines"></tbody>
       </table>
       <p id="empty" hidden>No virtual machines yet. Create one below.</p>
+    </section>
+
+    <section id="console" class="panel" hidden>
+      <div class="bar"><h2 id="consoleTitle"></h2><button id="consoleClose">Close</button></div>
+      <pre id="consoleText" tabindex="0"></pre>
     </section>
 
     <form id="create" class="panel">
@@ -43,6 +48,7 @@
       <label>Memory (MiB) <input name="memoryMiB" type="number" value="1024" min="128" required></label>
       <label>Disk (GiB) <input name="diskGiB" type="number" value="10" min="1" max="2048" required></label>
       <label>ISO file (optional) <input name="iso" placeholder="installer.iso"></label>
+      <label class="check"><input name="network" type="checkbox" checked> Network</label>
       <button class="primary">Create</button>
     </form>
   </main>

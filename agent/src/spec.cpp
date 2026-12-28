@@ -35,6 +35,13 @@ std::string xmlEscape(const std::string& text) {
     return out;
 }
 
+// Without this, QEMU offers a very old CPU that many current systems cannot run on.
+static std::string cpuXml(const std::string& type) {
+    if (type == "kvm") return "<cpu mode='host-passthrough'/>";  // same as the host's CPU
+    if (type == "qemu") return "<cpu mode='maximum'/>";          // everything emulation can do
+    return "";
+}
+
 std::string domainXml(const VmSpec& spec, const std::string& type, const std::string& diskPath) {
     std::ostringstream xml;
     xml << "<domain type='" << type << "'>"
@@ -43,6 +50,7 @@ std::string domainXml(const VmSpec& spec, const std::string& type, const std::st
         << "<vcpu>" << spec.vcpus << "</vcpu>"
         << "<os><type arch='x86_64'>hvm</type><boot dev='hd'/><boot dev='cdrom'/></os>"
         << "<features><acpi/></features>"  // needed for a graceful shutdown
+        << cpuXml(type)
         << "<devices>"
         << "<disk type='file' device='disk'><driver name='qemu' type='qcow2'/>"
         << "<source file='" << xmlEscape(diskPath) << "'/>"
@@ -51,6 +59,9 @@ std::string domainXml(const VmSpec& spec, const std::string& type, const std::st
         xml << "<disk type='file' device='cdrom'><driver name='qemu' type='raw'/>"
             << "<source file='" << xmlEscape(spec.isoPath) << "'/>"
             << "<target dev='sda' bus='sata'/><readonly/></disk>";
+    if (spec.network)
+        xml << "<interface type='network'><source network='default'/>"
+            << "<model type='virtio'/></interface>";
     xml << "<serial type='pty'/><console type='pty'/>"
         << "<graphics type='vnc' listen='127.0.0.1' autoport='yes'/>"  // local only
         << "<video><model type='vga'/></video>"

@@ -15,8 +15,11 @@ check() {  # expected-status description curl-arguments...
 json=(-H 'Content-Type: application/json')
 vm='{"name":"smoke","vcpus":1,"memoryMiB":256,"diskGiB":1}'
 
-got=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Api-Key: wrong' "$base")
-if [ "$got" = 401 ]; then echo "ok   wrong key (401)"; else echo "FAIL wrong key: got $got"; failed=1; fi
+# Demo mode has no key, so there is nothing to reject.
+if [ "${MH_DEMO:-}" != true ]; then
+    got=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Api-Key: wrong' "$base")
+    if [ "$got" = 401 ]; then echo "ok   wrong key (401)"; else echo "FAIL wrong key: got $got"; failed=1; fi
+fi
 check 200 "list"               "$base"
 check 400 "bad name"           "${json[@]}" -d '{"name":"--uri"}' "$base"
 check 400 "path as ISO"        "${json[@]}" -d '{"name":"x","iso":"../etc/passwd"}' "$base"

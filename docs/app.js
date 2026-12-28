@@ -74,6 +74,10 @@ function row(vm) {
     b.onclick = () => act(method, path, question);
     actions.append(b);
   };
+  const view = element('button', 'Console');
+  view.disabled = off;
+  view.onclick = () => openConsole(vm.name);
+  actions.append(view);
   button('Start', off, 'POST', `/${id}/start`);
   button('Shut down', !off, 'POST', `/${id}/stop`);
   button('Restart', !off, 'POST', `/${id}/restart`);
@@ -83,7 +87,8 @@ function row(vm) {
          `Delete ${vm.name}? Its disk file is kept.`, 'danger');
 
   tr.append(element('td', vm.name), element('td', vm.state), element('td', vm.vcpus),
-            element('td', `${vm.memoryMiB} MiB`), usage, actions);
+            element('td', `${vm.memoryMiB} MiB`),
+            element('td', vm.ip || '–'), usage, actions);
   return tr;
 }
 
@@ -141,6 +146,35 @@ if (window.MH_DEMO) {
   connect();
 }
 
+let consoleStream = null;
+
+function closeConsole() {
+  if (consoleStream) consoleStream.dispose();   // also stops the process on the server
+  consoleStream = null;
+  $('console').hidden = true;
+}
+
+function openConsole(name) {
+  closeConsole();
+  const output = $('consoleText');
+  output.textContent = '';
+  $('consoleTitle').textContent = `Console: ${name}`;
+  $('console').hidden = false;
+  const append = text => {
+    // Remove terminal colour and cursor codes, and keep only recent output.
+    const clean = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '');
+    output.textContent = (output.textContent + clean).slice(-20000);
+    output.scrollTop = output.scrollHeight;
+  };
+  consoleStream = connection.stream('ConsoleOutput', name).subscribe({
+    next: append,
+    complete: () => append('\n[console closed]\n'),
+    error: error => append(`\n[${error.message}]\n`),
+  });
+}
+
+$('consoleClose').onclick = closeConsole;
+
 $('create').onsubmit = async event => {
   event.preventDefault();
   const fields = Object.fromEntries(new FormData(event.target));
@@ -151,6 +185,7 @@ $('create').onsubmit = async event => {
       memoryMiB: Number(fields.memoryMiB),
       diskGiB: Number(fields.diskGiB),
       iso: fields.iso || null,
+      network: 'network' in fields,   // unchecked boxes are left out of the form data
     });
     event.target.reset();
   } catch (error) {

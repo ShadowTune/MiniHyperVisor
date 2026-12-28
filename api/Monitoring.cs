@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 
@@ -11,8 +12,27 @@ public class Viewers
     public bool Any => Volatile.Read(ref count) > 0;
 }
 
-public class MachineHub(Viewers viewers) : Hub
+public class MachineHub(Viewers viewers, IAgent agent) : Hub
 {
+    // Each open console is a process, so their number is limited.
+    private static readonly SemaphoreSlim Consoles = new(10);
+
+    public async IAsyncEnumerable<string> ConsoleOutput(
+        string name, [EnumeratorCancellation] CancellationToken stopping)
+    {
+        if (!Names.IsValid(name)) throw new HubException("invalid machine name");
+        if (!await Consoles.WaitAsync(0, stopping)) throw new HubException("too many open consoles");
+        try
+        {
+            await foreach (var text in agent.ConsoleAsync(name, stopping))
+                yield return text;
+        }
+        finally
+        {
+            Consoles.Release();
+        }
+    }
+
     public override Task OnConnectedAsync()
     {
         viewers.Add();
@@ -31,6 +51,7 @@ public record HostInfo(int Cpus, long MemoryMiB);
 public record Machine(string Name, string State, int Vcpus, long MemoryMiB, long CpuTimeNs)
 {
     public double CpuPercent { get; init; }  // share of this VM's own virtual CPUs
+    public string Ip { get; init; } = "";
 }
 
 public record Snapshot(HostInfo Host, List<Machine> Machines);

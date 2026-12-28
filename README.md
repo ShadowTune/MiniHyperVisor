@@ -5,18 +5,12 @@ hypervisor; it is not a hypervisor written from scratch.
 
 ## Status
 
-<<<<<<< HEAD
 - [x] C++ agent: host resources and VM list
 - [x] VM create, start, stop, restart, delete
 - [x] ASP.NET Core management API
 - [x] Live dashboard
-=======
-- [x] C++ agent: host resources and VM list (read-only)
-- [ ] VM create, start, stop, restart, delete
-- [ ] ASP.NET Core management API
-- [ ] Live dashboard
->>>>>>> baa021e4086209d0f3bed3870bc718641a551eb0
-- [ ] Console output
+- [x] Console output
+- [x] VM networking (NAT) and IP addresses
 - [ ] Persistence, users and quotas
 - [ ] Multi-host scheduler
 
@@ -35,7 +29,6 @@ hypervisor; it is not a hypervisor written from scratch.
 
     ./build/mh-agent --uri test:///default   # pretend hypervisor
     ./build/mh-agent                         # real one, needs libvirt and KVM
-<<<<<<< HEAD
     ./build/mh-agent list --json
 
 ## Manage a VM
@@ -93,13 +86,22 @@ environment variable PORT=8080.
 
 Demo state is shared by all visitors on a server instance and resets when it restarts.
 
+## Console
+
+The dashboard streams a running VM's serial console (view only, from the moment it is
+opened). From a terminal: `./build/mh-agent console NAME`. To try it without an operating
+system, tests/guest/run.sh creates a tiny VM that prints a line every second
+(needs nasm, qemu-utils and libvirt-clients).
+
+## Continuous integration
+
+.github/workflows/ci.yml builds and tests the agent, builds the API, runs the API checks in
+demo mode, checks that docs/ is current and builds the Vercel Docker image.
+
 ## Current limits
 
-- VMs have no network interface yet.
+- Networking uses only libvirt's "default" NAT network. VMs are not reachable from your LAN.
 - CPU charts cover only the time the page has been open.
 - One shared API key; user accounts are not implemented yet.
 - The screen is reachable over VNC from this machine only (for example with virt-viewer).
 - Without an installed operating system, a VM cannot shut down gracefully; use --force.
-=======
-    ./build/mh-agent --json
->>>>>>> baa021e4086209d0f3bed3870bc718641a551eb0

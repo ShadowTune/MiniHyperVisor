@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 // A simulated hypervisor with the same commands and exit codes as the C++ agent.
@@ -10,12 +11,14 @@ public class DemoAgent : IAgent
         public required int Vcpus { get; init; }
         public required long MemoryMiB { get; init; }
         public bool Running { get; set; }
+        public string Ip { get; init; } = "";
         public double Load { get; set; } = 0.2;
         public double CpuTimeNs { get; set; }
     }
 
     private const int MaxMachines = 10;
     private readonly object gate = new();
+    private int nextAddress = 10;
     private readonly SortedDictionary<string, Vm> machines = new(StringComparer.Ordinal);
     private DateTime lastUpdate = DateTime.UtcNow;
 
@@ -35,8 +38,31 @@ public class DemoAgent : IAgent
         }
     }
 
-    private void Add(string name, int vcpus, long memory, bool running) =>
-        machines[name] = new Vm { Name = name, Vcpus = vcpus, MemoryMiB = memory, Running = running };
+    public async IAsyncEnumerable<string> ConsoleAsync(
+        string name, [EnumeratorCancellation] CancellationToken stopping)
+    {
+        yield return $"[simulated console of {name}]\n";
+        string[] boot = ["Booting from hard disk...", "Starting kernel", "Mounting file systems",
+                         "Starting network service", "System ready"];
+        for (var tick = 0; IsRunning(name); tick++)
+        {
+            yield return (tick < boot.Length ? boot[tick] : $"heartbeat {tick - boot.Length + 1}") + "\n";
+            await Task.Delay(TimeSpan.FromSeconds(1), stopping);
+        }
+        yield return "[the machine is not running]\n";
+    }
+
+    private bool IsRunning(string name)
+    {
+        lock (gate) return machines.TryGetValue(name, out var vm) && vm.Running;
+    }
+
+    private void Add(string name, int vcpus, long memory, bool running, bool network = true) =>
+        machines[name] = new Vm
+        {
+            Name = name, Vcpus = vcpus, MemoryMiB = memory, Running = running,
+            Ip = network ? $"192.168.122.{nextAddress++ % 240 + 10}" : "",
+        };
 
     // Adds the CPU time each running VM would have used since the last call.
     private void Advance()
@@ -68,6 +94,7 @@ public class DemoAgent : IAgent
                     vcpus = v.Vcpus,
                     memoryMiB = v.MemoryMiB,
                     cpuTimeNs = (long)v.CpuTimeNs,
+                    ip = v.Running ? v.Ip : "",
                 }),
             }));
         }
@@ -82,7 +109,7 @@ public class DemoAgent : IAgent
                 return Fail(2, "size out of range");
             if (machines.ContainsKey(name)) return Fail(4, $"a virtual machine named {name} already exists");
             if (machines.Count >= MaxMachines) return Fail(4, $"the demo is limited to {MaxMachines} machines");
-            Add(name, vcpus, memory, running: false);
+            Add(name, vcpus, memory, running: false, network: !args.Contains("--no-network"));
             return Ok();
         }
 

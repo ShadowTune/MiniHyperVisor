@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: C++ agent
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install libvirt headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvirt-dev pkg-config
+      - name: Build
+        run: |
+          cmake -S agent -B build
+          cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  web:
+    name: API and dashboard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build api -c Release
+      - name: API checks in demo mode
+        env:
+          MH_DEMO: "true"
+          MH_API_KEY: not-used-in-demo-mode
+        run: |
+          dotnet run --project api -c Release --no-build --no-launch-profile -- --urls http://localhost:8080 &
+          curl --silent --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:8080
+          ./api/smoke-test.sh http://localhost:8080
+      - name: Static demo is up to date
+        run: |
+          python3 demo/build.py
+          git diff --exit-code -- docs
+      - name: Docker image for Vercel
+        run: docker build -f Dockerfile.vercel -t minihypervisor-demo .

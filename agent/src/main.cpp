@@ -1,6 +1,5 @@
 #include "format.hpp"
 #include "hypervisor.hpp"
-<<<<<<< HEAD
 #include <algorithm>
 #include <exception>
 #include <iostream>
@@ -13,11 +12,12 @@ namespace {
 const char* const usage =
     "usage: mh-agent [--uri URI] <command>\n"
     "  list [--json]\n"
-    "  create NAME [--vcpus N] [--memory MiB] [--disk GiB] [--iso /path.iso]\n"
+    "  create NAME [--vcpus N] [--memory MiB] [--disk GiB] [--iso /path.iso] [--no-network]\n"
     "  start NAME\n"
     "  stop NAME [--force]\n"
     "  restart NAME\n"
-    "  delete NAME --yes [--delete-disk]\n";
+    "  delete NAME --yes [--delete-disk]\n"
+    "  console NAME\n";
 
 unsigned long number(const std::string& text) {
     if (text.empty() || text.size() > 7 ||
@@ -45,6 +45,7 @@ int main(int argc, char* argv[]) {
             else if (arg == "--force") force = true;
             else if (arg == "--yes") yes = true;
             else if (arg == "--delete-disk") deleteDisk = true;
+            else if (arg == "--no-network") spec.network = false;
             else if (i + 1 >= argc) throw std::invalid_argument("missing value or unknown option: " + arg);
             else if (arg == "--uri") uri = argv[++i];
             else if (arg == "--vcpus") spec.vcpus = static_cast<unsigned>(number(argv[++i]));
@@ -55,7 +56,7 @@ int main(int argc, char* argv[]) {
         }
 
         const std::string command = words.empty() ? "list" : words[0];
-        const std::vector<std::string> commands = {"list", "create", "start", "stop", "restart", "delete"};
+        const std::vector<std::string> commands = {"list", "create", "start", "stop", "restart", "delete", "console"};
         if (std::find(commands.begin(), commands.end(), command) == commands.end() ||
             words.size() > 2 || (command != "list" && words.size() != 2) ||
             (command == "list" && words.size() > 1))
@@ -73,6 +74,12 @@ int main(int argc, char* argv[]) {
         }
 
         const std::string& name = words[1];
+        if (command == "console") {
+            hypervisor.console(name, [](const char* data, std::size_t size) {
+                std::cout.write(data, static_cast<std::streamsize>(size)).flush();
+            });
+            return 0;
+        }
         if (command == "create") { spec.name = name; hypervisor.create(spec); }
         else if (command == "start") hypervisor.start(name);
         else if (command == "stop") hypervisor.stop(name, force);
@@ -88,38 +95,6 @@ int main(int argc, char* argv[]) {
     } catch (const mh::Conflict& error) {
         std::cerr << "error: " << error.what() << '\n';
         return 4;
-=======
-#include <exception>
-#include <iostream>
-#include <string>
-
-int main(int argc, char* argv[]) {
-    const std::string usage = "usage: mh-agent [--uri URI] [--json]\n";
-    std::string uri = "qemu:///system";  // the real hypervisor
-    bool json = false;
-
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--json") {
-            json = true;
-        } else if (arg == "--uri" && i + 1 < argc) {
-            uri = argv[++i];
-        } else if (arg == "--help") {
-            std::cout << usage;
-            return 0;
-        } else {
-            std::cerr << usage;
-            return 2;
-        }
-    }
-
-    try {
-        const mh::Hypervisor hypervisor(uri);
-        const auto host = hypervisor.host();
-        const auto machines = hypervisor.machines();
-        std::cout << (json ? mh::toJson(host, machines) + "\n"
-                           : mh::toTable(host, machines));
->>>>>>> baa021e4086209d0f3bed3870bc718641a551eb0
     } catch (const std::exception& error) {
         std::cerr << "error: " << error.what() << '\n';
         return 1;
