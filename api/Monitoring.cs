@@ -51,7 +51,8 @@ public class MachineHub(Viewers viewers, IAgent agent, Owners owners) : Hub
     public override async Task OnConnectedAsync()
     {
         var limited = Context.User!.IsLimited() ? Context.User!.Identity!.Name : null;
-        await Groups.AddToGroupAsync(Context.ConnectionId, limited is null ? "all" : $"user:{limited}");
+        var group = Context.User!.IsGuest() ? "guests" : limited is null ? "all" : $"user:{limited}";
+        await Groups.AddToGroupAsync(Context.ConnectionId, group);
         viewers.Add(Context.ConnectionId, limited);
         await base.OnConnectedAsync();
     }
@@ -70,10 +71,14 @@ public record Machine(string Name, string State, int Vcpus, long MemoryMiB, long
     public double CpuPercent { get; init; }  // share of this VM's own virtual CPUs
     public string Ip { get; init; } = "";
     public string Uuid { get; init; } = "";
+    public string Host { get; init; } = "";
 }
+
+public record HostStatus(string Name, bool Online);
 
 public record Snapshot(HostInfo Host, List<Machine> Machines)
 {
+    public List<HostStatus> Hosts { get; init; } = [];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static Snapshot Parse(string json) => JsonSerializer.Deserialize<Snapshot>(json, Json)!;
 }
@@ -110,6 +115,7 @@ public class Monitor(IAgent agent, Viewers viewers, IHubContext<MachineHub> hub,
 
                 var current = snapshot with { Machines = machines };
                 await hub.Clients.Group("all").SendAsync("snapshot", current, stopping);
+                await hub.Clients.Group("guests").SendAsync("snapshot", current.ForGuests(), stopping);
                 foreach (var user in viewers.LimitedUsers)
                     await hub.Clients.Group($"user:{user}")
                              .SendAsync("snapshot", owners.VisibleTo(user, current), stopping);

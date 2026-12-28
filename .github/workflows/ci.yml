@@ -48,6 +48,7 @@ jobs:
           TEST_PASSWORD: only-for-ci-tests
           MH_USERS: /tmp/users.json
           MH_URI: test:///default
+          MH_PUBLIC_VIEW: "false"
         run: |
           for user in "boss admin" "guest viewer"; do
             echo "$TEST_PASSWORD" | dotnet run --project api -c Release --no-build --no-launch-profile -- add-user $user

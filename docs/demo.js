@@ -13,6 +13,7 @@
     vm('build-runner', 'shut off', 2, 2048),
   ];
   let onSnapshot = () => {};
+  const events = [];
 
   function publish() {
     for (const m of machines) {
@@ -30,6 +31,9 @@
   // Answers the same requests, with the same status codes, as the real API.
   window.fetch = async (url, { method = 'GET', body } = {}) => {
     const { pathname, searchParams } = new URL(url, 'http://demo');
+    if (pathname === '/api/history') return new Response(JSON.stringify(events), { status: 200 });
+    const record = (action, machine) =>
+      events.unshift({ time: new Date().toISOString(), user: 'visitor', action, machine });
     const [name, action] = pathname.replace('/api/machines', '').split('/').filter(Boolean)
       .map(decodeURIComponent);
 
@@ -39,6 +43,7 @@
         return reply(409, `a virtual machine named ${request.name} already exists`);
       if (machines.length >= 10) return reply(409, 'the demo is limited to 10 machines');
       machines.push(vm(request.name, 'shut off', request.vcpus, request.memoryMiB, request.network));
+      record('create', request.name);
       publish();
       return reply(201);
     }
@@ -58,6 +63,7 @@
       if (action === 'stop') machine.state = 'shut off';
       else machine.cpuPercent = searchParams.has('force') ? 0 : 60;  // restart: brief spike
     }
+    record(method === 'DELETE' ? 'delete' : searchParams.has('force') ? 'force off' : action, name);
     publish();
     return reply(204);
   };

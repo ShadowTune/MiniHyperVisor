@@ -18,15 +18,13 @@ public class DemoAgent : IAgent
 
     private const int MaxMachines = 10;
     private readonly object gate = new();
-    private int nextAddress = 10;
+    private static int nextAddress = 0;  // shared, so simulated hosts do not repeat addresses
     private readonly SortedDictionary<string, Vm> machines = new(StringComparer.Ordinal);
     private DateTime lastUpdate = DateTime.UtcNow;
 
-    public DemoAgent()
+    public DemoAgent(params (string Name, int Vcpus, long Memory, bool Running)[] initial)
     {
-        Add("web-server", 2, 2048, running: true);
-        Add("database", 4, 4096, running: true);
-        Add("build-runner", 2, 2048, running: false);
+        foreach (var vm in initial) Add(vm.Name, vm.Vcpus, vm.Memory, vm.Running);
     }
 
     public Task<AgentResult> RunAsync(params string[] arguments)
@@ -61,7 +59,7 @@ public class DemoAgent : IAgent
         machines[name] = new Vm
         {
             Name = name, Vcpus = vcpus, MemoryMiB = memory, Running = running,
-            Ip = network ? $"192.168.122.{nextAddress++ % 240 + 10}" : "",
+            Ip = network ? $"192.168.122.{Interlocked.Increment(ref nextAddress) % 240 + 10}" : "",
         };
 
     // Adds the CPU time each running VM would have used since the last call.

@@ -57,4 +57,12 @@ public static class Roles
 {
     // "user" is limited to their own machines; admin and viewer see everything.
     public static bool IsLimited(this ClaimsPrincipal principal) => principal.IsInRole("user");
+
+    // Visitors who have not signed in get statistics without addresses or internal IDs.
+    public static bool IsGuest(this ClaimsPrincipal principal) => principal.IsInRole("guest");
+
+    public static Snapshot ForGuests(this Snapshot snapshot) => snapshot with
+    {
+        Machines = snapshot.Machines.Select(vm => vm with { Ip = "", Uuid = "" }).ToList(),
+    };
 }

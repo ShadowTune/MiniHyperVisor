@@ -12,7 +12,7 @@ hypervisor; it is not a hypervisor written from scratch.
 - [x] Console output
 - [x] VM networking (NAT) and IP addresses
 - [ ] Persistence, users and quotas
-- [ ] Multi-host scheduler
+- [x] Multi-host scheduler
 
 ## Planned architecture
 
@@ -100,6 +100,10 @@ demo mode, checks that docs/ is current and builds the Vercel Docker image.
 
 ## Accounts
 
+Anyone who can open the dashboard sees the live statistics without signing in, but not IP
+addresses, consoles or the activity log, and cannot change anything. Set MH_PUBLIC_VIEW=false
+to require sign-in. Accounts are needed only to manage VMs, or to view with sign-in required.
+
 Create accounts from the terminal. The password is typed, not passed as an argument.
 
     dotnet run --project api --no-launch-profile -- add-user alice admin
@@ -117,10 +121,21 @@ Accounts are stored in users.json (hashed passwords, ignored by Git). Scripts ca
 use MH_API_KEY, which has admin rights. api/auth-test.sh checks sign-in and roles.
 Run the dashboard only on localhost or behind HTTPS.
 
+## Several hosts and history
+
+    export MH_HOSTS="local=qemu:///system,lab=qemu+ssh://you@lab-pc/system"
+
+Each remote host needs libvirt and SSH key login without a password prompt. A new VM goes to
+the reachable host with the most unallocated memory that fits it. Creating is paused while
+any host is unreachable. ISO files must exist at the same path on the API machine and hosts.
+Changes are recorded in history.jsonl. Admins see all of them, users see their own actions
+and anything done to their machines, and viewers see none.
+
 ## Current limits
 
 - Networking uses only libvirt's "default" NAT network. VMs are not reachable from your LAN.
 - CPU charts cover only the time the page has been open.
-- Accounts and ownership are kept in files, not a database.
+- Accounts, ownership and history are kept in files, not a database.
+- Multiple hosts have been tested with simulated hosts, not two physical computers.
 - The screen is reachable over VNC from this machine only (for example with virt-viewer).
 - Without an installed operating system, a VM cannot shut down gracefully; use --force.

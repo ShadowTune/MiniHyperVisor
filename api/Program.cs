@@ -20,12 +20,30 @@ if (!demo && apiKey.Length is > 0 and < 16)
 if (!demo && apiKey.Length == 0 && !users.Any())
     throw new InvalidOperationException("Create a user with add-user, or set MH_API_KEY.");
 
-IAgent agent = demo
-    ? new DemoAgent()
-    : new Agent(
-        // The default is relative to this project's folder, not to the current directory.
-        config["MH_AGENT"] ?? Path.GetFullPath("../build/mh-agent", builder.Environment.ContentRootPath),
-        config["MH_URI"] ?? "qemu:///system");
+// MH_HOSTS lists libvirt hosts, e.g. "local=qemu:///system,lab=qemu+ssh://me@lab/system".
+List<Host> hosts;
+if (demo)
+{
+    hosts =
+    [
+        new("host-a", new DemoAgent(("web-server", 2, 2048, true), ("build-runner", 2, 2048, false))),
+        new("host-b", new DemoAgent(("database", 4, 4096, true))),
+    ];
+}
+else
+{
+    // The default is relative to this project's folder, not to the current directory.
+    var agentPath = config["MH_AGENT"] ?? Path.GetFullPath("../build/mh-agent", builder.Environment.ContentRootPath);
+    var list = config["MH_HOSTS"] ?? "local=" + (config["MH_URI"] ?? "qemu:///system");
+    hosts = list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(entry => entry.Split('=', 2) is [var name, var uri] && Names.IsValid(name)
+            ? new Host(name, new Agent(agentPath, uri))
+            : throw new InvalidOperationException("MH_HOSTS must look like name=uri,name=uri"))
+        .ToList();
+}
+IAgent agent = new Cluster(hosts);
+var history = new History(demo ? null
+    : config["MH_HISTORY"] ?? Path.GetFullPath("../history.jsonl", builder.Environment.ContentRootPath));
 var isoDirectory = config["MH_ISO_DIR"] ?? "/var/lib/libvirt/images";
 
 builder.Services.AddSingleton<IAgent>(agent);
@@ -48,9 +66,11 @@ app.Use(async (context, next) =>
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/config.js", () =>
-    Results.Content($"window.MH_DEMO = {(demo ? "true" : "false")};", "text/javascript"));
+    Results.Content($"window.MH_DEMO = {(demo ? "true" : "false")};" +
+        $"window.MH_PUBLIC = {(config.GetValue("MH_PUBLIC_VIEW", true) ? "true" : "false")};", "text/javascript"));
 
-app.UseMiniHypervisorAuth(demo, apiKey);
+// Anyone who can reach the server may see statistics, unless this is turned off.
+app.UseMiniHypervisorAuth(demo, apiKey, config.GetValue("MH_PUBLIC_VIEW", true));
 app.MapMiniHypervisorAuth(users);
 
 var machines = app.MapGroup("/api/machines").RequireAuthorization();
@@ -59,6 +79,7 @@ machines.MapGet("/", async (ClaimsPrincipal principal) =>
 {
     var result = await agent.RunAsync("list", "--json");
     if (result.ExitCode != 0) return Failure(result);
+    if (principal.IsGuest()) return Results.Ok(Snapshot.Parse(result.Output).ForGuests());
     if (!principal.IsLimited()) return Results.Content(result.Output, "application/json");
     return Results.Ok(owners.VisibleTo(principal.Identity!.Name!, Snapshot.Parse(result.Output)));
 });
@@ -100,6 +121,7 @@ machines.MapPost("/", async (CreateMachine request, ClaimsPrincipal principal) =
 
         var result = await agent.RunAsync([.. arguments]);
         if (result.ExitCode != 0) return Failure(result);
+        history.Add(user, "create", request.Name!, principal.IsLimited() ? user : null);
 
         if (principal.IsLimited())
         {
@@ -129,6 +151,10 @@ machines.MapDelete("/{name}", (string name, ClaimsPrincipal p, bool deleteDisk =
     Act(p, name, "delete", deleteDisk || p.IsLimited() ? ["--yes", "--delete-disk"] : ["--yes"]))
     .RequireAuthorization("manage");
 
+app.MapGet("/api/history", (ClaimsPrincipal principal) =>
+    history.Recent(principal.IsLimited() ? principal.Identity!.Name : null))
+    .RequireAuthorization("manage");  // viewers may not read the activity log
+
 app.MapHub<MachineHub>("/hubs/machines").RequireAuthorization();
 
 app.Run();
@@ -137,17 +163,21 @@ return 0;
 async Task<IResult> Act(ClaimsPrincipal principal, string name, string command, params string[] options)
 {
     if (!Names.IsValid(name)) return Invalid("invalid machine name");
-    if (principal.IsLimited())
-    {
-        var current = await agent.RunAsync("list", "--json");
-        if (current.ExitCode != 0) return Failure(current);
-        // Someone else's machine looks the same as one that does not exist.
-        if (!owners.VisibleTo(principal.Identity!.Name!, Snapshot.Parse(current.Output))
-                   .Machines.Any(vm => vm.Name == name))
-            return Results.Problem($"no virtual machine named {name}", statusCode: StatusCodes.Status404NotFound);
-    }
+    // Look up the owner first: after a delete there is nothing left to look up.
+    var current = await agent.RunAsync("list", "--json");
+    if (current.ExitCode != 0) return Failure(current);
+    var machine = Snapshot.Parse(current.Output).Machines.FirstOrDefault(vm => vm.Name == name);
+    var owner = machine is not null && owners.All().TryGetValue(machine.Uuid, out var record)
+        ? record.Owner
+        : null;
+    // Someone else's machine looks the same as one that does not exist.
+    if (principal.IsLimited() && owner != principal.Identity!.Name)
+        return Results.Problem($"no virtual machine named {name}", statusCode: StatusCodes.Status404NotFound);
+
     var result = await agent.RunAsync([command, name, .. options]);
-    return result.ExitCode == 0 ? Results.NoContent() : Failure(result);
+    if (result.ExitCode != 0) return Failure(result);
+    history.Add(principal.Identity!.Name!, options.Contains("--force") ? "force off" : command, name, owner);
+    return Results.NoContent();
 }
 
 static IResult Invalid(string message) =>

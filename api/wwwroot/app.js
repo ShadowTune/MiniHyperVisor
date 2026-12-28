@@ -88,13 +88,19 @@ function row(vm) {
          quota ? `Delete ${vm.name} and its disk? This cannot be undone.`
                : `Delete ${vm.name}? Its disk file is kept.`, 'danger');
 
-  tr.append(element('td', vm.name), element('td', vm.state), element('td', vm.vcpus),
+  const ip = element('td', vm.ip || '–');
+  ip.className = 'private';
+  const host = element('td', vm.host);
+  host.className = 'multi';
+  tr.append(element('td', vm.name), host, element('td', vm.state), element('td', vm.vcpus),
             element('td', `${vm.memoryMiB} MiB`),
-            element('td', vm.ip || '–'), usage, actions);
+            ip, usage, actions);
   return tr;
 }
 
-function render({ host, machines }) {
+function render({ host, machines, hosts = [] }) {
+  document.body.classList.toggle('single', hosts.length < 2);
+  const offline = hosts.filter(h => !h.online).map(h => h.name);
   const active = machines.filter(vm => vm.state !== 'shut off');
   const sum = key => active.reduce((total, vm) => total + vm[key], 0);
   $('total').textContent = machines.length;
@@ -113,10 +119,29 @@ function render({ host, machines }) {
   $('empty').hidden = machines.length > 0;
   for (const name of history.keys())
     if (!machines.some(vm => vm.name === name)) history.delete(name);
-  setStatus('Live', 'good');
+  if (offline.length) setStatus(`Unreachable: ${offline.join(', ')}`, 'bad');
+  else setStatus('Live', 'good');
 }
 
+async function loadHistory() {
+  if (document.body.classList.contains('viewer')) return;   // not allowed to read it
+  const response = await fetch('/api/history');
+  if (!response.ok) return;
+  $('history').replaceChildren(...(await response.json()).map(event => {
+    const tr = element('tr');
+    tr.append(element('td', new Date(event.time).toLocaleString()), element('td', event.user),
+              element('td', event.action), element('td', event.machine));
+    return tr;
+  }));
+}
+
+let historyTimer = null;
+
 async function connect() {
+  if (connection) {   // signing in replaces the visitor's connection
+    connection.onclose(() => {});
+    await connection.stop();
+  }
   // The demo goes straight to WebSockets, so one connection stays on one server instance.
   const options = window.MH_DEMO
     ? { skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets }
@@ -135,6 +160,8 @@ async function connect() {
     $('login').hidden = true;
     $('dashboard').hidden = false;
     setStatus('Waiting for data');
+    loadHistory();
+    historyTimer ??= setInterval(loadHistory, 5000);
   } catch {
     setStatus(window.MH_DEMO ? 'Could not connect. Reload the page.'
                              : 'Could not connect. Reload the page.', 'bad');
@@ -144,6 +171,8 @@ async function connect() {
 // Hides controls a viewer may not use. The server enforces this as well.
 function signedIn(user) {
   quota = user.quota;
+  document.body.classList.remove('guest');
+  $('signin').hidden = true;
   document.body.classList.toggle('viewer', user.role === 'viewer');
   $('logout').hidden = false;
   connect();
@@ -176,9 +205,21 @@ if (window.MH_DEMO) {
   $('banner').hidden = false;
   connect();
 } else {
-  // Reloading the page keeps an existing session.
-  fetch('/api/me').then(async response => { if (response.ok) signedIn(await response.json()); });
+  // Reloading the page keeps an existing session. Otherwise, watch as a visitor.
+  fetch('/api/me').then(async response => {
+    if (response.ok) signedIn(await response.json());
+    else if (window.MH_PUBLIC) watch();
+  });
 }
+
+function watch() {
+  document.body.classList.add('viewer', 'guest');
+  $('login').hidden = true;
+  $('signin').hidden = false;
+  connect();
+}
+
+$('signin').onclick = () => { $('login').hidden = !$('login').hidden; };
 
 let consoleStream = null;
 

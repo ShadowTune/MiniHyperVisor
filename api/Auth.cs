@@ -43,7 +43,16 @@ public static class Auth
     private static ClaimsPrincipal Principal(string name, string role, string kind) =>
         new(new ClaimsIdentity([new(ClaimTypes.Name, name), new(ClaimTypes.Role, role)], kind));
 
-    public static void UseMiniHypervisorAuth(this WebApplication app, bool demo, string apiKey)
+    // True if another website's page is trying to open our live connection.
+    private static bool ForeignSocket(HttpContext context)
+    {
+        var origin = context.Request.Headers.Origin.ToString();
+        return context.Request.Path.StartsWithSegments("/hubs") && origin.Length > 0 &&
+            (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Authority != context.Request.Host.Value);
+    }
+
+    public static void UseMiniHypervisorAuth(
+        this WebApplication app, bool demo, string apiKey, bool publicView)
     {
         var expected = Encoding.UTF8.GetBytes(apiKey);
         app.UseAuthentication();
@@ -58,14 +67,25 @@ public static class Auth
             {
                 // Browsers send cookies automatically, so also check the request came from our page.
                 var changes = !HttpMethods.IsGet(context.Request.Method) && context.Request.Path.StartsWithSegments("/api");
-                var origin = context.Request.Headers.Origin.ToString();
-                var foreignSocket = context.Request.Path.StartsWithSegments("/hubs") && origin.Length > 0 &&
-                    (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Authority != context.Request.Host.Value);
-                if ((changes && context.Request.Headers["X-Requested-With"] != "dashboard") || foreignSocket)
+                if ((changes && context.Request.Headers["X-Requested-With"] != "dashboard") || ForeignSocket(context))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
                 }
+            }
+
+            // Without signing in, people may watch the statistics but nothing else.
+            var path = context.Request.Path;
+            var watching = path.StartsWithSegments("/hubs") ||
+                (HttpMethods.IsGet(context.Request.Method) && path.StartsWithSegments("/api/machines"));
+            if (publicView && watching && context.User.Identity?.IsAuthenticated != true)
+            {
+                if (ForeignSocket(context))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+                context.User = Principal("guest", "guest", "Public");
             }
             await next();
         });

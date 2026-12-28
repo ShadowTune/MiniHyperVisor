@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks sign-in and roles. Start the API with users "boss" (admin) and "guest" (viewer),
-# both with the password in TEST_PASSWORD.
+# both with the password in TEST_PASSWORD, and with MH_PUBLIC_VIEW=false.
 set -u
 : "${TEST_PASSWORD:?set TEST_PASSWORD first}"
 base=${1:-http://localhost:5090}
@@ -28,6 +28,8 @@ check 200 "admin signs in"         "${json[@]}" "${page[@]}" -c "$jar/admin" -d 
 check 200 "viewer signs in"        "${json[@]}" "${page[@]}" -c "$jar/viewer" -d "$(login guest "$TEST_PASSWORD")" "$base/api/login"
 check 403 "viewer cannot create"   -b "$jar/viewer" "${json[@]}" "${page[@]}" -d "$bad" "$base/api/machines"
 check 403 "viewer cannot delete"   -b "$jar/viewer" "${page[@]}" -X DELETE "$base/api/machines/x"
+check 403 "viewer cannot read log"  -b "$jar/viewer" "$base/api/history"
+check 200 "admin reads log"         -b "$jar/admin" "$base/api/history"
 check 400 "admin reaches create"   -b "$jar/admin" "${json[@]}" "${page[@]}" -d "$bad" "$base/api/machines"
 check 403 "cookie without header"  -b "$jar/admin" "${json[@]}" -d "$bad" "$base/api/machines"
 check 204 "sign out"               -b "$jar/admin" -c "$jar/admin" "${page[@]}" -X POST "$base/api/logout"

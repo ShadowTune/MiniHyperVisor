@@ -10,7 +10,7 @@
   <p id="banner" class="banner" hidden>Demo: the server is real, the virtual machines are simulated and shared by all visitors.</p>
   <header>
     <h1>MiniHypervisor</h1>
-    <div><span id="status" class="pill" role="status">Not connected</span> <button id="logout" hidden>Sign out</button></div>
+    <div><span id="status" class="pill" role="status">Not connected</span> <button id="signin" hidden>Sign in</button> <button id="logout" hidden>Sign out</button></div>
   </header>
 
   <form id="login" class="panel narrow">
@@ -31,7 +31,7 @@
 
     <section class="panel table">
       <table>
-        <thead><tr><th>Name</th><th>State</th><th>vCPUs</th><th>Memory</th><th>IP address</th><th>CPU use (last 2 minutes)</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Name</th><th class="multi">Host</th><th>State</th><th>vCPUs</th><th>Memory</th><th class="private">IP address</th><th>CPU use (last 2 minutes)</th><th>Actions</th></tr></thead>
         <tbody id="machines"></tbody>
       </table>
       <p id="empty" hidden>No virtual machines yet. Create one below.</p>
@@ -40,6 +40,14 @@
     <section id="console" class="panel" hidden>
       <div class="bar"><h2 id="consoleTitle"></h2><button id="consoleClose">Close</button></div>
       <pre id="consoleText" tabindex="0"></pre>
+    </section>
+
+    <section id="activity" class="panel table">
+      <h2>Recent activity</h2>
+      <table>
+        <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Machine</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
     </section>
 
     <form id="create" class="panel">
