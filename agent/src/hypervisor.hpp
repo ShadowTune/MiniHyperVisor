@@ -26,6 +26,7 @@ struct VirtualMachine {
     unsigned long memoryMiB = 0;
     unsigned long long cpuTimeNs = 0;  // total CPU time used since it started
     std::string ip;                    // empty until the network gives it one
+    std::string uuid;                  // never reused, unlike the name
 };
 
 // Connection to a hypervisor. Errors are thrown as std::runtime_error.

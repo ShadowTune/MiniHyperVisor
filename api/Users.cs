@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 
-public record User(string Name, string Role, string PasswordHash);
+public record User(string Name, string Role, string PasswordHash, Quota? Quota = null);
 
 // PostgreSQL can replace the file later by implementing this.
 public interface IUserStore
@@ -55,12 +55,20 @@ public static class Passwords
         return user is not null && result != PasswordVerificationResult.Failed;
     }
 
-    // Usage: add-user NAME admin|viewer. The password is typed, not passed as an argument.
+    // Usage: add-user NAME admin|viewer|user [VMS VCPUS MEMORY_MIB DISK_GIB]
+    // The password is typed, not passed as an argument.
     public static int AddUser(IUserStore store, string[] args)
     {
-        if (args.Length != 3 || !Names.IsValid(args[1]) || args[2] is not ("admin" or "viewer"))
+        var quota = new Quota();
+        var valid = args.Length is 3 or 7 && Names.IsValid(args[1]) && args[2] is "admin" or "viewer" or "user";
+        if (valid && args.Length == 7)
         {
-            Console.Error.WriteLine("usage: add-user NAME admin|viewer");
+            valid = args[2] == "user" && args[3..].All(a => int.TryParse(a, out var n) && n > 0);
+            if (valid) quota = new Quota(int.Parse(args[3]), int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]));
+        }
+        if (!valid)
+        {
+            Console.Error.WriteLine("usage: add-user NAME admin|viewer|user [VMS VCPUS MEMORY_MIB DISK_GIB]");
             return 2;
         }
         Console.Write("Password (at least 10 characters): ");
@@ -70,7 +78,8 @@ public static class Passwords
             Console.Error.WriteLine("The password is too short.");
             return 1;
         }
-        store.Save(new User(args[1], args[2], Hash(args[1], password)));
+        store.Save(new User(args[1], args[2], Hash(args[1], password),
+                            args[2] == "user" ? quota : null));
         Console.WriteLine($"Saved {args[2]} {args[1]}.");
         return 0;
     }

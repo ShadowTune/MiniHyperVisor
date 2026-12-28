@@ -97,6 +97,11 @@ void ensureNetwork(virConnectPtr connection) {
     virNetworkSetAutostart(network.get(), 1);
 }
 
+std::string uuidOf(virDomainPtr domain) {
+    char uuid[VIR_UUID_STRING_BUFLEN];
+    return virDomainGetUUIDString(domain, uuid) == 0 ? uuid : "";
+}
+
 }  // namespace
 
 Hypervisor::Hypervisor(const std::string& uri, bool readOnly)
@@ -125,7 +130,8 @@ std::vector<VirtualMachine> Hypervisor::machines() const {
         if (virDomainGetInfo(domains[i], &info) == 0) {
             result.push_back({virDomainGetName(domains[i]), stateName(info.state),
                               info.nrVirtCpu, info.memory / 1024, info.cpuTime,
-                              info.state == VIR_DOMAIN_RUNNING ? ipAddress(domains[i]) : ""});
+                              info.state == VIR_DOMAIN_RUNNING ? ipAddress(domains[i]) : "",
+                              uuidOf(domains[i])});
         }
         virDomainFree(domains[i]);
     }

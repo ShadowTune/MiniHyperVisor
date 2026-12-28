@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const history = new Map();   // VM name -> recent CPU percentages
 const POINTS = 60;           // 60 readings x 2 seconds = 2 minutes
-let isAdmin = true;
+let quota = null;       // set only for limited users
 let connection = null;
 
 function setStatus(text, kind = '') {
@@ -85,7 +85,8 @@ function row(vm) {
   button('Force off', !off, 'POST', `/${id}/stop?force=true`,
          `Cut the power to ${vm.name}? Unsaved data in the VM may be lost.`, 'danger');
   button('Delete', off, 'DELETE', `/${id}`,
-         `Delete ${vm.name}? Its disk file is kept.`, 'danger');
+         quota ? `Delete ${vm.name} and its disk? This cannot be undone.`
+               : `Delete ${vm.name}? Its disk file is kept.`, 'danger');
 
   tr.append(element('td', vm.name), element('td', vm.state), element('td', vm.vcpus),
             element('td', `${vm.memoryMiB} MiB`),
@@ -102,6 +103,12 @@ function render({ host, machines }) {
   $('hostCpus').textContent = `host has ${host.cpus} CPUs`;
   $('memory').textContent = `${sum('memoryMiB')} MiB`;
   $('hostMemory').textContent = `host has ${host.memoryMiB} MiB`;
+  $('quota').hidden = !quota;
+  if (quota)
+    $('quota').textContent = `Your quota: ${machines.length} of ${quota.machines} machines, ` +
+      `${machines.reduce((t, vm) => t + vm.vcpus, 0)} of ${quota.vcpus} vCPUs, ` +
+      `${machines.reduce((t, vm) => t + vm.memoryMiB, 0)} of ${quota.memoryMiB} MiB memory. ` +
+      `Disk limit: ${quota.diskGiB} GiB in total.`;
   $('machines').replaceChildren(...machines.map(row));
   $('empty').hidden = machines.length > 0;
   for (const name of history.keys())
@@ -136,8 +143,8 @@ async function connect() {
 
 // Hides controls a viewer may not use. The server enforces this as well.
 function signedIn(user) {
-  isAdmin = user.role === 'admin';
-  document.body.classList.toggle('viewer', !isAdmin);
+  quota = user.quota;
+  document.body.classList.toggle('viewer', user.role === 'viewer');
   $('logout').hidden = false;
   connect();
 }

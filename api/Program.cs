@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
@@ -7,6 +9,9 @@ var demo = config.GetValue<bool>("MH_DEMO");
 var users = new FileUserStore(
     config["MH_USERS"] ?? Path.GetFullPath("../users.json", builder.Environment.ContentRootPath));
 if (args is ["add-user", ..]) return Passwords.AddUser(users, args);
+var owners = new Owners(
+    config["MH_OWNERS"] ?? Path.GetFullPath("../owners.json", builder.Environment.ContentRootPath));
+var creating = new SemaphoreSlim(1);  // so two requests cannot both pass the quota check
 
 // Outside demo mode there must be some way to sign in.
 var apiKey = config["MH_API_KEY"] ?? "";
@@ -25,6 +30,7 @@ var isoDirectory = config["MH_ISO_DIR"] ?? "/var/lib/libvirt/images";
 
 builder.Services.AddSingleton<IAgent>(agent);
 builder.Services.AddSingleton<Viewers>();
+builder.Services.AddSingleton(owners);
 builder.Services.AddSignalR();
 builder.Services.AddMiniHypervisorAuth(users);
 builder.Services.AddHostedService<Monitor>();
@@ -49,15 +55,15 @@ app.MapMiniHypervisorAuth(users);
 
 var machines = app.MapGroup("/api/machines").RequireAuthorization();
 
-machines.MapGet("/", async () =>
+machines.MapGet("/", async (ClaimsPrincipal principal) =>
 {
     var result = await agent.RunAsync("list", "--json");
-    return result.ExitCode == 0
-        ? Results.Content(result.Output, "application/json")
-        : Failure(result);
+    if (result.ExitCode != 0) return Failure(result);
+    if (!principal.IsLimited()) return Results.Content(result.Output, "application/json");
+    return Results.Ok(owners.VisibleTo(principal.Identity!.Name!, Snapshot.Parse(result.Output)));
 });
 
-machines.MapPost("/", async (CreateMachine request) =>
+machines.MapPost("/", async (CreateMachine request, ClaimsPrincipal principal) =>
 {
     if (!Names.IsValid(request.Name)) return Invalid("invalid machine name");
 
@@ -77,27 +83,69 @@ machines.MapPost("/", async (CreateMachine request) =>
         arguments.AddRange(["--iso", iso]);
     }
 
-    var result = await agent.RunAsync([.. arguments]);
-    return result.ExitCode == 0
-        ? Results.Created($"/api/machines/{request.Name}", new { request.Name })
-        : Failure(result);
-}).RequireAuthorization("admin");
+    var user = principal.Identity!.Name!;
+    await creating.WaitAsync();
+    try
+    {
+        if (principal.IsLimited())
+        {
+            // Negative numbers must not be allowed to lower the total.
+            if (request.Vcpus < 1 || request.MemoryMiB < 1 || request.DiskGiB < 1) return Invalid("size out of range");
+            var current = await agent.RunAsync("list", "--json");
+            if (current.ExitCode != 0) return Failure(current);
+            var reason = owners.Exceeds(users.Find(user)?.Quota ?? new Quota(), user,
+                Snapshot.Parse(current.Output), request.Vcpus, request.MemoryMiB, request.DiskGiB);
+            if (reason is not null) return Results.Problem(reason, statusCode: StatusCodes.Status403Forbidden);
+        }
 
-machines.MapPost("/{name}/start", (string name) => Act(name, "start")).RequireAuthorization("admin");
-machines.MapPost("/{name}/stop", (string name, bool force = false) =>
-    Act(name, "stop", force ? ["--force"] : [])).RequireAuthorization("admin");
-machines.MapPost("/{name}/restart", (string name) => Act(name, "restart")).RequireAuthorization("admin");
-machines.MapDelete("/{name}", (string name, bool deleteDisk = false) =>
-    Act(name, "delete", deleteDisk ? ["--yes", "--delete-disk"] : ["--yes"])).RequireAuthorization("admin");
+        var result = await agent.RunAsync([.. arguments]);
+        if (result.ExitCode != 0) return Failure(result);
+
+        if (principal.IsLimited())
+        {
+            var after = await agent.RunAsync("list", "--json");
+            var created = after.ExitCode == 0
+                ? Snapshot.Parse(after.Output).Machines.FirstOrDefault(vm => vm.Name == request.Name)
+                : null;
+            if (created is null) return Results.Problem("created, but ownership could not be recorded");
+            owners.Add(created.Uuid, new Ownership(user, request.DiskGiB));
+        }
+        return Results.Created($"/api/machines/{request.Name}", new { request.Name });
+    }
+    finally
+    {
+        creating.Release();
+    }
+}).RequireAuthorization("manage");
+
+machines.MapPost("/{name}/start", (string name, ClaimsPrincipal p) => Act(p, name, "start"))
+    .RequireAuthorization("manage");
+machines.MapPost("/{name}/stop", (string name, ClaimsPrincipal p, bool force = false) =>
+    Act(p, name, "stop", force ? ["--force"] : [])).RequireAuthorization("manage");
+machines.MapPost("/{name}/restart", (string name, ClaimsPrincipal p) => Act(p, name, "restart"))
+    .RequireAuthorization("manage");
+machines.MapDelete("/{name}", (string name, ClaimsPrincipal p, bool deleteDisk = false) =>
+    // A limited user's disks are always removed, or they would escape the disk quota.
+    Act(p, name, "delete", deleteDisk || p.IsLimited() ? ["--yes", "--delete-disk"] : ["--yes"]))
+    .RequireAuthorization("manage");
 
 app.MapHub<MachineHub>("/hubs/machines").RequireAuthorization();
 
 app.Run();
 return 0;
 
-async Task<IResult> Act(string name, string command, params string[] options)
+async Task<IResult> Act(ClaimsPrincipal principal, string name, string command, params string[] options)
 {
     if (!Names.IsValid(name)) return Invalid("invalid machine name");
+    if (principal.IsLimited())
+    {
+        var current = await agent.RunAsync("list", "--json");
+        if (current.ExitCode != 0) return Failure(current);
+        // Someone else's machine looks the same as one that does not exist.
+        if (!owners.VisibleTo(principal.Identity!.Name!, Snapshot.Parse(current.Output))
+                   .Machines.Any(vm => vm.Name == name))
+            return Results.Problem($"no virtual machine named {name}", statusCode: StatusCodes.Status404NotFound);
+    }
     var result = await agent.RunAsync([command, name, .. options]);
     return result.ExitCode == 0 ? Results.NoContent() : Failure(result);
 }

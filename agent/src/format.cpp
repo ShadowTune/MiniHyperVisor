@@ -31,7 +31,8 @@ std::string toJson(const Host& host, const std::vector<VirtualMachine>& machines
         out << separator << "{\"name\":\"" << jsonEscape(vm.name) << "\",\"state\":\""
             << vm.state << "\",\"vcpus\":" << vm.vcpus
             << ",\"memoryMiB\":" << vm.memoryMiB << ",\"cpuTimeNs\":" << vm.cpuTimeNs
-            << ",\"ip\":\"" << jsonEscape(vm.ip) << "\"}";
+            << ",\"ip\":\"" << jsonEscape(vm.ip)
+            << "\",\"uuid\":\"" << jsonEscape(vm.uuid) << "\"}";
         separator = ",";
     }
     out << "]}";

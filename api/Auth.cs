@@ -30,7 +30,7 @@ public static class Auth
                 return Task.CompletedTask;
             };
         });
-        services.AddAuthorizationBuilder().AddPolicy("admin", p => p.RequireRole("admin"));
+        services.AddAuthorizationBuilder().AddPolicy("manage", p => p.RequireRole("admin", "user"));
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -80,7 +80,7 @@ public static class Auth
             var user = users.Find(login.Username ?? "");
             if (!Passwords.Matches(user, login.Password ?? "")) return Results.Unauthorized();
             await context.SignInAsync(Cookies, Principal(user!.Name, user.Role, Cookies));
-            return Results.Ok(new { user.Name, user.Role });
+            return Results.Ok(new { user.Name, user.Role, user.Quota });
         }).RequireRateLimiting("login");
 
         app.MapPost("/api/logout", async (HttpContext context) =>
@@ -89,8 +89,16 @@ public static class Auth
             return Results.NoContent();
         }).RequireAuthorization();
 
-        app.MapGet("/api/me", (ClaimsPrincipal user) =>
-            Results.Ok(new { user.Identity!.Name, Role = user.FindFirstValue(ClaimTypes.Role) }))
+        app.MapGet("/api/me", (ClaimsPrincipal principal) =>
+        {
+            var name = principal.Identity!.Name!;
+            return Results.Ok(new
+            {
+                Name = name,
+                Role = principal.FindFirstValue(ClaimTypes.Role),
+                Quota = principal.IsLimited() ? users.Find(name)?.Quota : null,
+            });
+        })
             .RequireAuthorization();
     }
 }

@@ -18,12 +18,12 @@ int main() {
     expect(toJson({2, 1024}, {}) ==
                "{\"host\":{\"cpus\":2,\"memoryMiB\":1024},\"machines\":[]}",
            "host with no machines");
-    expect(toJson({2, 1024}, {{"web", "running", 1, 512, 0, "192.168.122.10"}}).find("\"name\":\"web\"") !=
+    expect(toJson({2, 1024}, {{"web", "running", 1, 512, 0, "192.168.122.10", "abc"}}).find("\"name\":\"web\"") !=
                std::string::npos,
            "machine name in JSON");
     expect(toTable({2, 1024}, {}).find("(no virtual machines)") != std::string::npos,
            "empty table message");
-    expect(toJson({2, 1024}, {{"web", "running", 1, 512, 0, "192.168.122.10"}})
+    expect(toJson({2, 1024}, {{"web", "running", 1, 512, 0, "192.168.122.10", "abc"}})
                .find("\"ip\":\"192.168.122.10\"") != std::string::npos,
            "IP address in JSON");
     return failures == 0 ? 0 : 1;

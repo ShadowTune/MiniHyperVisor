@@ -105,6 +105,13 @@ Create accounts from the terminal. The password is typed, not passed as an argum
     dotnet run --project api --no-launch-profile -- add-user alice admin
     dotnet run --project api --no-launch-profile -- add-user bob viewer
 
+The "user" role can create and manage only their own VMs, within limits on VM count, vCPUs,
+memory and disk (default 3, 4, 4096 MiB, 50 GiB). Set others like this:
+
+    dotnet run --project api --no-launch-profile -- add-user carol user 2 2 2048 20
+
+Ownership is stored in owners.json. api/quota-test.sh checks it against a real libvirt.
+
 Admins can do everything. Viewers can watch but cannot change VMs or open consoles.
 Accounts are stored in users.json (hashed passwords, ignored by Git). Scripts can still
 use MH_API_KEY, which has admin rights. api/auth-test.sh checks sign-in and roles.
@@ -114,6 +121,6 @@ Run the dashboard only on localhost or behind HTTPS.
 
 - Networking uses only libvirt's "default" NAT network. VMs are not reachable from your LAN.
 - CPU charts cover only the time the page has been open.
-- Accounts are kept in a file, not a database. No quotas yet.
+- Accounts and ownership are kept in files, not a database.
 - The screen is reachable over VNC from this machine only (for example with virt-viewer).
 - Without an installed operating system, a VM cannot shut down gracefully; use --force.
